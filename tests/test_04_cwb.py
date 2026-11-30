@@ -660,3 +660,24 @@ def test_query_over_length_limit(germaparl):
         long_query = f'[lemma="Arbeit|{long_string}"]'
         result = corpus.query(long_query, propagate_error=True)
         assert result == "query too long"
+
+
+def test_query_anchors_in_macro(germaparl):
+    """anchors set in a macro body are not visible in the query string:
+    they have to be passed explicitly"""
+
+    corpus = get_corpus(germaparl)
+    corpus.define_macro('anchortest', '@0[pos="ART"] @1[pos="ADJA"] @2[pos="NN"]')
+
+    # default: anchors determined from query string → none
+    d = corpus.query('/anchortest[]')
+    assert len(d.df) > 0
+    assert not any(a in d.df.columns for a in [0, 1, 2])
+
+    # explicit anchors (including one beyond 0 and 1)
+    d = corpus.query('/anchortest[]', anchors=[2, 0, 1])
+    assert all(a in d.df.columns for a in [0, 1, 2])
+    df = d.df.reset_index()
+    assert (df[0] == df['match']).all()
+    assert (df[1] == df['match'] + 1).all()
+    assert (df[2] == df['matchend']).all()

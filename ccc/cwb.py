@@ -1165,7 +1165,7 @@ class Corpus:
     def query_cqp(self, cqp_query, context=20, context_left=None,
                   context_right=None, context_break=None, corrections=dict(),
                   match_strategy='standard', name=None, propagate_error=False,
-                  overwrite=True):
+                  overwrite=True, anchors=None):
         """Get query result as (context-extended) Dump (with corrected
         anchors). If a name is given, the resulting NQR (without
         context and before anchor correction) will be written to disk
@@ -1181,6 +1181,8 @@ class Corpus:
         :param dict corrections: corrections {anchor: offset}
         :param str match_strategy: CQP matching strategy
         :param str name: name for NQR
+        :param list anchors: anchors (0–9) to dump; default: anchors set in
+          the query string (anchors set in macro bodies are not visible there)
 
         :return: dump
         :rtype: Dump
@@ -1191,7 +1193,7 @@ class Corpus:
         query_dict = preprocess_query(cqp_query)
         query = query_dict['query']
         s_query = query_dict['s_query']
-        anchors = query_dict['anchors']
+        anchors = query_dict['anchors'] if anchors is None else sorted({int(a) for a in anchors})
         s_query = context_break if s_query is None else s_query
         context_left = context if context_left is None else context_left
         context_right = context if context_right is None else context_right
@@ -1230,7 +1232,8 @@ class Corpus:
     def query(self, cqp_query=None, context=20, context_left=None,
               context_right=None, context_break=None,
               corrections=dict(), s_query=None, s_values=set(),
-              match_strategy='standard', name=None, propagate_error=False):
+              match_strategy='standard', name=None, propagate_error=False,
+              anchors=None):
         """Query the corpus, get the result as Dump.
 
         query wrapper
@@ -1240,6 +1243,8 @@ class Corpus:
         - s-query (with or without s-values)
 
         - cqp-query + s-query + s-values (not implemented)
+
+        :param list anchors: anchors to dump (see query_cqp)
 
         """
         s_query = context_break if s_query is None else s_query
@@ -1253,7 +1258,8 @@ class Corpus:
         elif len(s_values) == 0:
             return self.query_cqp(cqp_query, context, context_left,
                                   context_right, s_query, corrections,
-                                  match_strategy, name, propagate_error)
+                                  match_strategy, name, propagate_error,
+                                  anchors=anchors)
 
         else:
             raise NotImplementedError()
