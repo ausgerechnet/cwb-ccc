@@ -1,0 +1,15 @@
+.git
+venv
+build
+dist
+*.egg-info
+**/__pycache__
+**/*.pyc
+ccc/*.so
+.pytest_cache
+.benchmarks
+.coverage
+htmlcov
+tests/data-dir
+tests/tmp
+instance
