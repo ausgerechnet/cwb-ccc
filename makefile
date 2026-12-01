@@ -3,7 +3,7 @@
 install:
 	python3 -m venv venv && \
 	. venv/bin/activate && \
-	pip3 install -U pip setuptools wheel twine && \
+	pip3 install -U pip setuptools wheel build twine && \
 	pip3 install -r requirements-dev.txt
 
 lint:
@@ -27,7 +27,7 @@ build:
 	python3 setup.py build_ext --inplace
 sdist: build
 	. venv/bin/activate && \
-	python3 setup.py sdist
+	python3 -m build --sdist --no-isolation
 deploy:
 	. venv/bin/activate && \
 	python3 -m twine upload dist/*
@@ -44,4 +44,4 @@ clean_dist:
 	rm -rf dist/
 
 docker:
-	docker build -t cwb-ccc -f Dockerfile .
+	docker build -t cwb-ccc .

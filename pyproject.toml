@@ -1,3 +1,40 @@
 [build-system]
-requires = ["setuptools", "wheel", "Cython>=3.2,<3.3"]
-build-backend = "setuptools.build_meta:__legacy__"
+requires = ["setuptools>=77", "wheel", "Cython>=3.2,<3.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cwb-ccc"
+description = "CWB wrapper to extract concordances and score frequency lists"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+authors = [
+    {name = "Philipp Heinrich", email = "philipp.heinrich@fau.de"},
+]
+# single source of truth for supported Python versions;
+# keep in sync with the CI matrix in .github/workflows/build-test.yml
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Operating System :: Unix",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Cython",
+]
+dynamic = ["version", "dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/ausgerechnet/cwb-ccc"
+Documentation = "https://cwb-ccc.readthedocs.io"
+Issues = "https://github.com/ausgerechnet/cwb-ccc/issues"
+
+[tool.setuptools]
+packages = ["ccc"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ccc.version.__version__"}
+dependencies = {file = ["requirements.txt"]}

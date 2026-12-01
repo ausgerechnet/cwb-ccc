@@ -1,0 +1,29 @@
+name: Install CWB
+description: Install the IMS Open Corpus Workbench (CWB) incl. development headers
+
+inputs:
+  version:
+    description: CWB version (Linux .deb packages from SourceForge)
+    default: "3.5.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Install CWB (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        CWB_VERSION: ${{ inputs.version }}
+      run: |
+        CWB_SERIES="${CWB_VERSION%.*}"
+        BASE="https://sourceforge.net/projects/cwb/files/cwb/cwb-${CWB_SERIES}/deb"
+        sudo apt-get update
+        sudo apt-get install -y libncurses-dev libglib2.0-dev libpcre2-dev
+        wget -q "${BASE}/cwb_${CWB_VERSION}-1_amd64.deb"
+        wget -q "${BASE}/cwb-dev_${CWB_VERSION}-1_amd64.deb"
+        sudo apt-get install -y "./cwb_${CWB_VERSION}-1_amd64.deb" "./cwb-dev_${CWB_VERSION}-1_amd64.deb"
+        rm -f ./cwb*.deb
+    - name: Install CWB (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install cwb3

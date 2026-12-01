@@ -1,43 +1,89 @@
-name: Build & test (Ubuntu)
+name: Build & test
 
-on: [workflow_dispatch, push]
+on:
+  workflow_dispatch:
+  push:
+  workflow_call:  # reused by publish.yml
 
 jobs:
 
-  build:
+  test:
 
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
 
     strategy:
+      fail-fast: false
       matrix:
-        python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
+        # supported Python versions; keep in sync with requires-python in pyproject.toml
+        os: [ ubuntu-latest, macos-latest ]
+        python-version: [ "3.11", "3.12", "3.13", "3.14", "3.15" ]
 
     steps:
-    - uses: actions/checkout@v4
-    - name: Install CWB
-      run: |
-        sudo apt-get update
-        sudo apt-get install libncurses5-dev libglib2.0-dev libpcre3 libpcre3-dev
-        wget https://sourceforge.net/projects/cwb/files/cwb/cwb-3.5/deb/cwb_3.5.0-1_amd64.deb
-        wget https://sourceforge.net/projects/cwb/files/cwb/cwb-3.5/deb/cwb-dev_3.5.0-1_amd64.deb
-        sudo apt-get install ./cwb_3.5.0-1_amd64.deb
-        sudo apt-get install ./cwb-dev_3.5.0-1_amd64.deb
+    - uses: actions/checkout@v7
+    - uses: ./.github/actions/install-cwb
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        make install
+      run: make install
     - name: Lint
       continue-on-error: true
-      run: |
-        make lint
+      run: make lint
     - name: Build
       run: |
         make compile
         make build
     - name: Test
+      run: make test
+
+  lowest-dependencies:
+
+    # oldest supported Python with the lowest versions allowed by requirements.txt:
+    # checks that the lower bounds we declare actually work
+    name: lowest dependencies / Python 3.11
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: ./.github/actions/install-cwb
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.11"
+    - name: Install dependencies (lowest direct versions)
       run: |
-        make test
+        make install
+        . venv/bin/activate
+        pip install uv
+        uv pip install --resolution lowest-direct -r requirements.txt
+        pip list
+    - name: Build
+      run: |
+        make compile
+        make build
+    - name: Test
+      run: make test
+
+  next-python:
+
+    # early warning for the upcoming Python release; failures do not fail the workflow
+    name: pre-release Python 3.16
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: ./.github/actions/install-cwb
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.16"
+        allow-prereleases: true
+    - name: Install dependencies
+      run: make install
+    - name: Build
+      run: |
+        make compile
+        make build
+    - name: Test
+      run: make test
