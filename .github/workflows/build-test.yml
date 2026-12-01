@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   push:
   workflow_call:  # reused by publish.yml
+    inputs:
+      skip-next-python:
+        description: skip the (slow, allowed-to-fail) job for the upcoming Python release
+        type: boolean
+        default: false
 
 jobs:
 
@@ -67,14 +72,21 @@ jobs:
 
   next-python:
 
-    # early warning for the upcoming Python release; failures do not fail the workflow
-    name: pre-release Python 3.16
+    # early warning for the upcoming Python release; this job is allowed to fail:
+    # continue-on-error keeps the workflow green even if it fails
+    name: Python 3.16 (pre-release, allowed to fail)
+    if: ${{ !inputs.skip-next-python }}
     runs-on: ubuntu-latest
     continue-on-error: true
+    timeout-minutes: 90
 
     steps:
     - uses: actions/checkout@v7
     - uses: ./.github/actions/install-cwb
+    - name: Install build dependencies for packages without wheels yet
+      # no wheels for pre-release Python: numpy, scipy, pandas, ... are built from source
+      run: |
+        sudo apt-get install -y gfortran libopenblas-dev liblapack-dev libffi-dev pkg-config
     - uses: actions/setup-python@v7
       with:
         python-version: "3.16"
