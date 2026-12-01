@@ -3,7 +3,7 @@
 install:
 	python3 -m venv venv && \
 	. venv/bin/activate && \
-	pip3 install -U pip setuptools wheel build twine && \
+	pip3 install -U pip setuptools wheel build && \
 	pip3 install -r requirements-dev.txt
 
 lint:
@@ -30,6 +30,7 @@ sdist: build
 	python3 -m build --sdist --no-isolation
 deploy:
 	. venv/bin/activate && \
+	pip3 install -U twine && \
 	python3 -m twine upload dist/*
 
 clean: clean_build clean_compile clean_cache clean_dist
