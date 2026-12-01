@@ -31,7 +31,7 @@ jobs:
       run: |
         make compile
         make sdist
-    - name: install from sdist (build isolation, with Cython)
+    - name: install from sdist (Cython available → cythonize path)
       run: |
         python3 -m venv "$RUNNER_TEMP/venv1"
         "$RUNNER_TEMP/venv1/bin/pip" install dist/*.tar.gz
