@@ -803,7 +803,7 @@ class Corpus:
         # run the query
         logger.info("running CQP query")
         # first run: anchors at 0 and 1 (considering within clause)
-        cqp.Exec('set ant 0; ank 1;')
+        cqp.Exec('set ant 0; set ank 1;')
         df_dump = cqp.nqr_from_query(
             query=start_query,
             name=name,

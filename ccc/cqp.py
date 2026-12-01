@@ -165,6 +165,10 @@ class CQP:
         cmd = cmd.rstrip()  # Equivalent to Perl's 'chomp'
         cmd = re.sub(r';\s*$', r'', cmd)
         logger.debug("CQP << " + cmd + ";")
+        # error messages of previous commands may arrive on stderr after
+        # their EOL marker; discard them so they are not attributed to
+        # this command (which would e.g. make a valid query return nothing)
+        self.Discarderr()
         try:
             self.CQP_process.stdin.write(cmd + ';\n;.EOL.;\n')
         except IOError:
@@ -213,7 +217,7 @@ class CQP:
 
         result = self.Exec(query)
         if self.status != 'ok':
-            errormsg = errormsg + self.error_message.decode('utf-8')
+            errormsg = errormsg + self.error_message
             ok = ok and False
         self.Exec('unlock ' + key)  # unlock with random key
         if self.status != 'ok':
@@ -346,7 +350,20 @@ class CQP:
 
     def Readerr(self):
         """Read all available lines from CQP's stderr stream."""
-        return os.read(self.errpipe, 16384)
+        chunks = []
+        while self.errpipe in select.select([self.errpipe], [], [], 0)[0]:
+            chunk = os.read(self.errpipe, 16384)
+            if not chunk:  # EOF: CQP process has terminated
+                break
+            chunks.append(chunk)
+        return b''.join(chunks).decode('utf-8', errors='replace')
+
+    def Discarderr(self):
+        """Discard (but log) pending output on CQP's stderr stream."""
+        if self.errpipe in select.select([self.errpipe], [], [], 0)[0]:
+            stale = self.Readerr()
+            if stale:
+                logger.info(f"discarding stale CQP error output: {stale.strip()}")
 
     def Status(self):
         """Read the CQP object's (error) status."""
@@ -504,6 +521,6 @@ def start_cqp(cqp_bin, registry_dir,
         cqp.Exec(subcorpus_name)
 
     if not cqp.Ok():
-        raise NotImplementedError(cqp.error_message.decode())
+        raise NotImplementedError(cqp.error_message)
 
     return cqp

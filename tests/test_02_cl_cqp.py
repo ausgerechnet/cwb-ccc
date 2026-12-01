@@ -99,6 +99,27 @@ def test_nqr_from_query(germaparl):
     cqp.__del__()
 
 
+def test_stale_error_not_attributed_to_query(germaparl):
+    """error output of an earlier command may arrive on stderr only after
+    its EOL marker; it must not make the next (valid) query fail"""
+    cqp = CQP(
+        binary="cqp",
+        options='-c -r ' + germaparl['registry_dir']
+    )
+    cqp.Exec(germaparl['corpus_name'])
+
+    # invalid command whose error message is still pending on stderr
+    cqp.CQP_process.stdin.write('ank 1;\n')
+    cqp.CQP_process.stdin.flush()
+    sleep(.5)
+
+    df_dump = cqp.nqr_from_query(query='[lemma="und"]', name='Und')
+    assert cqp.Ok()
+    assert isinstance(df_dump, DataFrame)
+    assert len(df_dump) > 0
+    cqp.__del__()
+
+
 def test_nqr_from_dump(germaparl):
     cqp = CQP(
         binary="cqp",
