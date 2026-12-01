@@ -2,28 +2,33 @@ name: Install CWB
 description: Install the IMS Open Corpus Workbench (CWB) incl. development headers
 
 inputs:
-  version:
-    description: CWB version (Linux .deb packages from SourceForge)
-    default: "3.5.0"
+  svn-revision:
+    # Linux: CWB is built from SVN trunk (3.5.1, PCRE2), pinned to this revision;
+    # the 3.5.0 .deb packages on SourceForge still depend on PCRE1 (libpcre3)
+    description: SVN revision of https://svn.code.sf.net/p/cwb/code/cwb/trunk
+    default: "1895"
 
 runs:
   using: composite
   steps:
-    - name: Install CWB (Linux)
+    - name: Install CWB (Linux, from SVN)
       if: runner.os == 'Linux'
       shell: bash
       env:
-        CWB_VERSION: ${{ inputs.version }}
+        CWB_REVISION: ${{ inputs.svn-revision }}
       run: |
-        CWB_SERIES="${CWB_VERSION%.*}"
-        BASE="https://sourceforge.net/projects/cwb/files/cwb/cwb-${CWB_SERIES}/deb"
         sudo apt-get update
-        sudo apt-get install -y libncurses-dev libglib2.0-dev libpcre2-dev
-        wget -q "${BASE}/cwb_${CWB_VERSION}-1_amd64.deb"
-        wget -q "${BASE}/cwb-dev_${CWB_VERSION}-1_amd64.deb"
-        sudo apt-get install -y "./cwb_${CWB_VERSION}-1_amd64.deb" "./cwb-dev_${CWB_VERSION}-1_amd64.deb"
-        rm -f ./cwb*.deb
+        sudo apt-get install -y subversion
+        svn checkout -q -r "${CWB_REVISION}" https://svn.code.sf.net/p/cwb/code/cwb/trunk "${RUNNER_TEMP}/cwb"
+        cd "${RUNNER_TEMP}/cwb"
+        # installs build dependencies (incl. libpcre2-dev) via apt and CWB into /usr/local
+        sudo ./install-scripts/install-linux
+        sudo ldconfig
+        cwb-config -v
+        cwb-config -L
     - name: Install CWB (macOS)
       if: runner.os == 'macOS'
       shell: bash
-      run: brew install cwb3
+      run: |
+        brew install cwb3
+        cwb-config -v
