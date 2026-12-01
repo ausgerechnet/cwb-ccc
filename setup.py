@@ -17,23 +17,6 @@ except ImportError:
     USE_CYTHON = False
 
 
-########################
-# read local resources #
-########################
-
-here = os.path.abspath(os.path.dirname(__file__))
-
-with open(os.path.join(here, 'README.md'), mode='rt', encoding='utf-8') as f:
-    long_description = f.read()
-
-version = {}
-with open(os.path.join(here, 'ccc', 'version.py'), mode='rt', encoding='utf-8') as f:
-    exec(f.read(), version)
-
-with open(os.path.join(here, 'requirements.txt'), mode='rt', encoding='utf-8') as f:
-    install_requires = f.read().strip().split("\n")
-
-
 ##############
 # cwb-config #
 ##############
@@ -114,37 +97,6 @@ else:
 #################
 # actual set-up #
 #################
-setup(
-    name="cwb-ccc",
-    version=version["__version__"],
-    description="CWB wrapper to extract concordances and score frequency lists",
-    license="GPL-3.0-or-later",
-    long_description=long_description,
-    long_description_content_type="text/markdown",
-    author="Philipp Heinrich",
-    author_email="philipp.heinrich@fau.de",
-    url="https://github.com/ausgerechnet/cwb-ccc",
-    packages=[
-        'ccc'
-    ],
-    ext_modules=extensions,
-    python_requires='>=3.9.0',
-    install_requires=install_requires,
-    classifiers=[
-        "Development Status :: 4 - Beta",
-        "Operating System :: Unix",
-        "Programming Language :: Python :: 3",
-        'Programming Language :: Python :: 3.10',
-        'Programming Language :: Python :: 3.11',
-        'Programming Language :: Python :: 3.12',
-        'Programming Language :: Python :: 3.13',
-        'Programming Language :: Python :: 3.14',
-        'Programming Language :: Cython'
-    ],
-    extras_require={
-        'docs': [
-            'sphinx',
-            'furo',
-        ],
-    },
-)
+# all static metadata (name, version, dependencies, classifiers, ...) lives
+# in pyproject.toml; setup.py only defines the C extension
+setup(ext_modules=extensions)

@@ -17,11 +17,12 @@ import subprocess
 import sys
 import threading
 import time
-from glob import glob
 from io import StringIO
 from tempfile import NamedTemporaryFile
 
 from pandas import DataFrame, read_csv
+
+from .library import Library
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +165,10 @@ class CQP:
         cmd = cmd.rstrip()  # Equivalent to Perl's 'chomp'
         cmd = re.sub(r';\s*$', r'', cmd)
         logger.debug("CQP << " + cmd + ";")
+        # error messages of previous commands may arrive on stderr after
+        # their EOL marker; discard them so they are not attributed to
+        # this command (which would e.g. make a valid query return nothing)
+        self.Discarderr()
         try:
             self.CQP_process.stdin.write(cmd + ';\n;.EOL.;\n')
         except IOError:
@@ -212,7 +217,7 @@ class CQP:
 
         result = self.Exec(query)
         if self.status != 'ok':
-            errormsg = errormsg + self.error_message.decode('utf-8')
+            errormsg = errormsg + self.error_message
             ok = ok and False
         self.Exec('unlock ' + key)  # unlock with random key
         if self.status != 'ok':
@@ -345,7 +350,20 @@ class CQP:
 
     def Readerr(self):
         """Read all available lines from CQP's stderr stream."""
-        return os.read(self.errpipe, 16384)
+        chunks = []
+        while self.errpipe in select.select([self.errpipe], [], [], 0)[0]:
+            chunk = os.read(self.errpipe, 16384)
+            if not chunk:  # EOF: CQP process has terminated
+                break
+            chunks.append(chunk)
+        return b''.join(chunks).decode('utf-8', errors='replace')
+
+    def Discarderr(self):
+        """Discard (but log) pending output on CQP's stderr stream."""
+        if self.errpipe in select.select([self.errpipe], [], [], 0)[0]:
+            stale = self.Readerr()
+            if stale:
+                logger.info(f"discarding stale CQP error output: {stale.strip()}")
 
     def Status(self):
         """Read the CQP object's (error) status."""
@@ -464,7 +482,8 @@ class CQP:
 
 def start_cqp(cqp_bin, registry_dir,
               data_dir=None, corpus_name=None,
-              lib_dir=None, subcorpus_name=None):
+              lib_dir=None, subcorpus_name=None,
+              library=None):
     """Start CQP process, activate (sub-)corpus, set directory paths, and
     read library (macros and wordlists).
 
@@ -472,8 +491,9 @@ def start_cqp(cqp_bin, registry_dir,
     :param str registry_dir: /path/to/cwb/registry/
     :param str data_dir: /path/to/data/and/cache/
     :param str corpus_name: name of corpus in CWB registry
-    :param str lib_dir: /path/to/macros/and/wordlists/
+    :param str lib_dir: /path/to/macros/and/wordlists/ (ignored if library is given)
     :param str subcorpus_name: name of subcorpus (NQR)
+    :param Library library: macros and wordlists
 
     :return: CQP process
     :rtype: CQP
@@ -488,26 +508,11 @@ def start_cqp(cqp_bin, registry_dir,
     if data_dir is not None:
         cqp.Exec(f'set DataDirectory "{data_dir}"')
 
-    if lib_dir is not None:
+    if library is None and lib_dir is not None:
+        library = Library(lib_dir)
 
-        # wordlists
-        wordlists = glob(os.path.join(lib_dir, 'wordlists', '*.txt'))
-        for wordlist in wordlists:
-            name = wordlist.split('/')[-1].split('.')[0]
-            abs_path = os.path.abspath(wordlist)
-            cqp_exec = f'define ${name} < "{abs_path}";'
-            cqp.Exec(cqp_exec)
-        # macros
-        macros = glob(os.path.join(lib_dir, 'macros', '*.txt'))
-        for macro in macros:
-            abs_path = os.path.abspath(macro)
-            cqp_exec = f'define macro < "{abs_path}";'
-            cqp.Exec(cqp_exec)
-        # for wordlists defined in macros, it is necessary to execute the macro once
-        macros = cqp.Exec("show macro;").split("\n")
-        for macro in macros:
-            # NB: this yields !cqp.Ok() if macro is not zero-valent
-            cqp.Exec(macro.split("(")[0] + "();")
+    if library is not None:
+        library.load(cqp, None if data_dir is None else os.path.join(data_dir, "library"))
 
     # initialize corpus after macro definition, so execution of macro doesn't spend time
     if corpus_name is not None:
@@ -516,6 +521,6 @@ def start_cqp(cqp_bin, registry_dir,
         cqp.Exec(subcorpus_name)
 
     if not cqp.Ok():
-        raise NotImplementedError(cqp.error_message.decode())
+        raise NotImplementedError(cqp.error_message)
 
     return cqp

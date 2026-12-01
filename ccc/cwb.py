@@ -16,13 +16,15 @@ from pandas import DataFrame, concat, read_csv
 from pandas.errors import EmptyDataError
 
 # part of module
-from .cache import Cache, generate_idx, generate_library_idx
+from .cache import Cache, generate_idx
 from .cl import Corpus as Attributes
 from .collocates import Collocates
 from .concordances import Concordance, format_line
 from .counts import Counts, cwb_scan_corpus
 from .cqp import start_cqp
+from .cqpy import run_query
 from .keywords import Keywords
+from .library import Library, parse_show_macro, parse_show_var
 from .utils import (aggregate_matches, chunk_anchors, correct_anchors,
                     decode, dump_left_join, fold_df, format_roles,
                     intersect_intervals, merge_intervals,
@@ -104,13 +106,17 @@ class Corpora:
 
         return corpora
 
-    def corpus(self, corpus_name, lib_dir=None, data_dir=None, inval_cache=True):
+    def corpus(self, corpus_name, lib_dir=None, data_dir=None, inval_cache=True,
+               wordlists=None, macros=None, queries=None):
         """Activate a corpus.
 
         :param str corpus_name: name of corpus in CWB registry
         :param str lib_dir: /path/to/macros/and/wordlists/
         :param str data_dir: /path/to/data/and/cache/
         :param bool inval_cache: invalidate cache when updating library?
+        :param dict wordlists: {name: [item, ...]}
+        :param dict macros: {name or signature: body}
+        :param dict queries: {name: CQP query (str) or CQPY query (dict)}
 
         :return: corpus
         :rtype: Corpus
@@ -122,7 +128,10 @@ class Corpora:
                       cqp_bin=self.cqp_bin,
                       registry_dir=self.registry_dir,
                       data_dir=data_dir,
-                      inval_cache=inval_cache)
+                      inval_cache=inval_cache,
+                      wordlists=wordlists,
+                      macros=macros,
+                      queries=queries)
 
 
 def init_data_dir(data_dir, corpus_name, lib_dir=None, inval_cache=True):
@@ -135,13 +144,11 @@ def init_data_dir(data_dir, corpus_name, lib_dir=None, inval_cache=True):
     if not isinstance(data_dir, str):
         raise ValueError("parameter data_dir must be str")
 
-    # ensure library exists; generate library idx to invalidate cache when updated
+    # generate library idx to invalidate cache when updated
     if (not inval_cache) or (lib_dir is None):
         lib_idx = "lib-vanilla"
     else:
-        os.makedirs(os.path.join(lib_dir, "wordlists"), exist_ok=True)
-        os.makedirs(os.path.join(lib_dir, "macros"), exist_ok=True)
-        lib_idx = generate_library_idx(lib_dir, 'lib-', 7)
+        lib_idx = Library(lib_dir).lib_idx('lib-', 7)
 
     # each corpus has its separate directory for each library
     subdir = corpus_name + "-" + lib_idx
@@ -164,7 +171,8 @@ class Corpus:
 
     def __init__(self, corpus_name, lib_dir=None, cqp_bin='cqp',
                  registry_dir='/usr/local/share/cwb/registry/',
-                 data_dir=None, inval_cache=True):
+                 data_dir=None, inval_cache=True,
+                 wordlists=None, macros=None, queries=None, library=None):
         """Establish connection to CQP and corpus attributes, set paths, read
         library.
 
@@ -182,8 +190,26 @@ class Corpus:
         :param str registry_dir: /path/to/cwb/registry/
         :param str data_dir: /path/to/data/and/cache/
         :param bool inval_cache: invalidate cache when updating library?
+        :param dict wordlists: {name: [item, ...]}
+        :param dict macros: {name or signature: body}
+        :param dict queries: {name: CQP query (str) or CQPY query (dict)}
+        :param Library library: macros and wordlists (takes precedence over lib_dir)
 
         """
+
+        # init library
+        if library is None:
+            library = Library(lib_dir)
+        else:
+            library = library.copy()
+        for name, items in (wordlists or dict()).items():
+            library.add_wordlist(name, items)
+        for name, body in (macros or dict()).items():
+            library.add_macro(name, body)
+        for name, query in (queries or dict()).items():
+            library.add_query(name, query)
+        self.library = library
+        lib_dir = library.lib_dir
 
         # preprocess data dir
         data_dir = init_data_dir(data_dir, corpus_name, lib_dir, inval_cache)
@@ -207,6 +233,7 @@ class Corpus:
 
         # init cache
         self.cache = Cache(os.path.join(self.data_dir, "CACHE"))
+        self._update_cache_salt()
 
         # init counts
         self.counts = Counts(self.corpus_name, self.registry_dir)
@@ -245,7 +272,7 @@ class Corpus:
         """
 
         cqp = self.start_cqp()
-        defined_macros = cqp.Exec("show macro;").split("\n")
+        defined_macros = parse_show_macro(cqp.Exec("show macro;"))
         cqp.__del__()
 
         return defined_macros
@@ -259,14 +286,86 @@ class Corpus:
         """
 
         cqp = self.start_cqp()
-        defined_wordlists = cqp.Exec("show var;").split("\n")
+        names = parse_show_var(cqp.Exec("show var;"))
         cqp.__del__()
 
-        names = sorted(
-            [n.rstrip(" =") for n in defined_wordlists if n.startswith("$") and n.endswith(" =")]
-        )
-
         return names
+
+    def define_wordlist(self, name, items):
+        """Define a wordlist for this corpus (and all corpora derived from it
+        afterwards). Overrides wordlists of the same name in lib_dir.
+
+        :param str name: name of wordlist (with or without leading '$')
+        :param list items: items of the wordlist
+
+        """
+
+        self.library.add_wordlist(name, items)
+        self._update_cache_salt()
+
+    def define_macro(self, name, body, n_args=None):
+        """Define a macro for this corpus (and all corpora derived from it
+        afterwards). Overrides macros with the same signature in lib_dir.
+
+        >>> corpus.define_macro('np', '[pos="ART"]? [pos="ADJA"]* [pos="NN"]')
+        >>> corpus.define_macro('vp_with(1)', '[lemma="$0"] []{0,3} [pos="VV.*"]')
+
+        :param str name: name of macro, or full signature such as 'np(0)'
+        :param str body: CQP query; arguments are referred to as $0, $1, …
+        :param int n_args: number of arguments (only for plain names, default: 0)
+
+        """
+
+        self.library.add_macro(name, body, n_args)
+        self._update_cache_salt()
+
+    def define_query(self, name, query):
+        """Store a query for this corpus (and all corpora derived from it
+        afterwards). Overrides queries of the same name in lib_dir.
+
+        >>> corpus.define_query('seehofer', '[lemma="Horst"]? @1[lemma="Seehofer"]')
+        >>> corpus.define_query('seehofer', {'cqp': '...', 'query': {'context_break': 's'}})
+
+        :param str name: name of query
+        :param query: CQP query (str) or CQPY query (dict, see ccc.cqpy)
+
+        """
+
+        self.library.add_query(name, query)
+
+    def available_queries(self):
+        """Get names of available queries (in lib_dir/queries/*.cqpy and in memory).
+
+        :return: names of queries
+        :rtype: list
+
+        """
+
+        return self.library.available_queries()
+
+    def run_query(self, query, **kwargs):
+        """Run a stored query and get concordance lines (see ccc.cqpy.run_query).
+        Parameters stored in the query take precedence over kwargs.
+
+        :param query: name of a stored query, or CQPY query (dict)
+
+        :return: concordance lines
+        :rtype: DataFrame
+
+        """
+
+        if isinstance(query, str):
+            query = self.library.get_query(query)
+
+        return run_query(self, query, **kwargs)
+
+    def _update_cache_salt(self):
+        """Identify in-memory library definitions in cache keys (definitions
+        in lib_dir are identified via data_dir).
+
+        """
+
+        self.cache.salt = self.library.idx(prefix='lib-', length=7) if self.inval_cache else None
 
     def available_attributes(self):
         """Get indexed p- and s-attributes. Will be run once when initializing
@@ -308,7 +407,8 @@ class Corpus:
             self.data_dir,
             self.corpus_name,
             self.lib_dir,
-            self.subcorpus_name
+            self.subcorpus_name,
+            library=self.library
         )
 
     def copy(self):
@@ -325,7 +425,8 @@ class Corpus:
             self.cqp_bin,
             self.registry_dir,
             self.data_dir,
-            self.inval_cache
+            self.inval_cache,
+            library=self.library
         )
 
     ################
@@ -702,7 +803,7 @@ class Corpus:
         # run the query
         logger.info("running CQP query")
         # first run: anchors at 0 and 1 (considering within clause)
-        cqp.Exec('set ant 0; ank 1;')
+        cqp.Exec('set ant 0; set ank 1;')
         df_dump = cqp.nqr_from_query(
             query=start_query,
             name=name,
@@ -1064,7 +1165,7 @@ class Corpus:
     def query_cqp(self, cqp_query, context=20, context_left=None,
                   context_right=None, context_break=None, corrections=dict(),
                   match_strategy='standard', name=None, propagate_error=False,
-                  overwrite=True):
+                  overwrite=True, anchors=None):
         """Get query result as (context-extended) Dump (with corrected
         anchors). If a name is given, the resulting NQR (without
         context and before anchor correction) will be written to disk
@@ -1080,6 +1181,8 @@ class Corpus:
         :param dict corrections: corrections {anchor: offset}
         :param str match_strategy: CQP matching strategy
         :param str name: name for NQR
+        :param list anchors: anchors (0–9) to dump; default: anchors set in
+          the query string (anchors set in macro bodies are not visible there)
 
         :return: dump
         :rtype: Dump
@@ -1090,7 +1193,7 @@ class Corpus:
         query_dict = preprocess_query(cqp_query)
         query = query_dict['query']
         s_query = query_dict['s_query']
-        anchors = query_dict['anchors']
+        anchors = query_dict['anchors'] if anchors is None else sorted({int(a) for a in anchors})
         s_query = context_break if s_query is None else s_query
         context_left = context if context_left is None else context_left
         context_right = context if context_right is None else context_right
@@ -1129,7 +1232,8 @@ class Corpus:
     def query(self, cqp_query=None, context=20, context_left=None,
               context_right=None, context_break=None,
               corrections=dict(), s_query=None, s_values=set(),
-              match_strategy='standard', name=None, propagate_error=False):
+              match_strategy='standard', name=None, propagate_error=False,
+              anchors=None):
         """Query the corpus, get the result as Dump.
 
         query wrapper
@@ -1139,6 +1243,8 @@ class Corpus:
         - s-query (with or without s-values)
 
         - cqp-query + s-query + s-values (not implemented)
+
+        :param list anchors: anchors to dump (see query_cqp)
 
         """
         s_query = context_break if s_query is None else s_query
@@ -1152,7 +1258,8 @@ class Corpus:
         elif len(s_values) == 0:
             return self.query_cqp(cqp_query, context, context_left,
                                   context_right, s_query, corrections,
-                                  match_strategy, name, propagate_error)
+                                  match_strategy, name, propagate_error,
+                                  anchors=anchors)
 
         else:
             raise NotImplementedError()
@@ -1385,7 +1492,8 @@ class Corpus:
     def subcorpus(self, subcorpus_name=None, df_dump=None, overwrite=True):
 
         return SubCorpus(subcorpus_name, df_dump, self.corpus_name,
-                         self.lib_dir, self.cqp_bin, self.registry_dir, self.data_dir, overwrite, self.inval_cache)
+                         self.lib_dir, self.cqp_bin, self.registry_dir, self.data_dir, overwrite, self.inval_cache,
+                         library=self.library)
 
 
 class SubCorpus(Corpus):
@@ -1393,7 +1501,7 @@ class SubCorpus(Corpus):
     def __init__(self, subcorpus_name, df_dump, corpus_name,
                  lib_dir=None, cqp_bin='cqp',
                  registry_dir='/usr/local/share/cwb/registry/',
-                 data_dir=None, overwrite=True, inval_cache=True):
+                 data_dir=None, overwrite=True, inval_cache=True, library=None):
         """
         :param str subcorpus_name: name of NQR in CQP
         :param DataFrame df_dump: a "DumpFrame"
@@ -1451,7 +1559,7 @@ class SubCorpus(Corpus):
 
         """
 
-        super().__init__(corpus_name, lib_dir, cqp_bin, registry_dir, data_dir, inval_cache)
+        super().__init__(corpus_name, lib_dir, cqp_bin, registry_dir, data_dir, inval_cache, library=library)
 
         if (subcorpus_name is None and df_dump is None):
             logger.warning('no subcorpus information provided, returning Corpus')
@@ -1657,8 +1765,8 @@ class SubCorpus(Corpus):
                 registry_dir=self.registry_dir,
                 data_dir=None,
                 overwrite=True,
-                inval_cache=True
-
+                inval_cache=True,
+                library=self.library
             )
             for p_att in p_show:
                 lines[a_att + '_' + p_att] = aligned.dump2patt(alignments, p_att=p_att)[p_att].reset_index(drop=True).tolist()
