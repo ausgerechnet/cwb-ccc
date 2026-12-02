@@ -10,7 +10,6 @@ import pkgutil
 import re
 from functools import wraps
 from timeit import default_timer
-from trieregex import TrieRegEx as TRE
 
 # requirements
 import numpy as np
@@ -133,10 +132,8 @@ def format_cqp_query(items, p_query='word', s_query=None, flags="", escape=True)
     :rtype: str
     """
 
-    # three-way categorisation
     mwu_queries = list()
     single_items = list()
-    single_items_escaped = list()
 
     for item in items:
 
@@ -150,31 +147,14 @@ def format_cqp_query(items, p_query='word', s_query=None, flags="", escape=True)
             mwu_queries.append("(" + mwu_query + ")")
 
         else:
-
-            if escape:
-                item_escaped = cqp_escape(item)
-                if item_escaped == item:
-                    single_items.append(item)
-                else:
-                    single_items_escaped.append(item_escaped)
-            else:
-                item_escaped = cqp_escape(item)
-                if item_escaped == item:
-                    single_items.append(item)
-                else:
-                    single_items_escaped.append(item)
+            single_items.append(cqp_escape(item) if escape else item)
 
     singles_queries = []
     if len(single_items) > 0:
-        reg = TRE(*single_items).regex().replace("?:", "")
+        reg = "|".join(single_items)
         singles_queries = ["([" + p_query + "=" + '"' + reg + '"' + flags + "])"]
 
-    singles_queries_escaped = []
-    if len(single_items_escaped) > 0:
-        reg = "|".join(single_items_escaped)
-        singles_queries_escaped = ["([" + p_query + "=" + '"' + reg + '"' + flags + "])"]
-
-    queries = mwu_queries + singles_queries + singles_queries_escaped
+    queries = mwu_queries + singles_queries
 
     # disjunctive join
     query = ' | '.join(queries)

@@ -1,6 +1,6 @@
 from ccc import Corpus
-from ccc.utils import (filter_df, fold_item, intersect_intervals,
-                       merge_intervals, preprocess_query)
+from ccc.utils import (filter_df, fold_item, format_cqp_query,
+                       intersect_intervals, merge_intervals, preprocess_query)
 
 from .conftest import DATA_PATH
 
@@ -99,3 +99,13 @@ def test_intersect_intervals():
     intervals_right = [[458, 463], [548, 553], [1025, 1500], [1800, 1802], [7438, 7439], [7440, 7449], [8500, 8600]]
     merge = intersect_intervals(intervals_left, intervals_right)
     assert merge == [[458, 463], [548, 553], [1025, 1500], [1800, 1801], [7438, 7439], [7440, 7449]]
+
+
+def test_format_cqp_query():
+
+    assert format_cqp_query(['CDU', 'CSU']) == '([word="CDU|CSU"])'
+    assert format_cqp_query(['Bundesregierung'], p_query='lemma', s_query='s', flags='%cd') == \
+        '(([lemma="Bundesregierung"%cd])) within s;'
+    assert format_cqp_query(['a b', 'x.y', 'Merkel']) == '([word="a"][word="b"]) | ([word="x\\.y|Merkel"])'
+    assert format_cqp_query(['x.y'], escape=False) == '([word="x.y"])'
+
