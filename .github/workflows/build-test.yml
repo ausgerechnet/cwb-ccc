@@ -17,7 +17,7 @@ jobs:
       matrix:
         # supported Python versions; keep in sync with requires-python in pyproject.toml
         os: [ ubuntu-latest, macos-latest ]
-        python-version: [ "3.11", "3.12", "3.13", "3.14", "3.15" ]
+        python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14", "3.15" ]
 
     steps:
     - uses: actions/checkout@v7
@@ -42,7 +42,7 @@ jobs:
 
     # oldest supported Python with the lowest versions allowed by requirements.txt:
     # checks that the lower bounds we declare actually work
-    name: lowest dependencies / Python 3.11
+    name: lowest dependencies / Python 3.10
     runs-on: ubuntu-latest
 
     steps:
@@ -50,7 +50,7 @@ jobs:
     - uses: ./.github/actions/install-cwb
     - uses: actions/setup-python@v7
       with:
-        python-version: "3.11"
+        python-version: "3.10"
     - name: Install dependencies (lowest direct versions)
       run: |
         make install
