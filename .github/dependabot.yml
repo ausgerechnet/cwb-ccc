@@ -4,7 +4,7 @@ updates:
   # GitHub Actions used in .github/workflows and .github/actions
   - package-ecosystem: github-actions
     directory: /
-    target-branch: v0.14.1  # maintained by .github/workflows/dependabot-target.yml
+    target-branch: dev
     schedule:
       interval: monthly
     groups:
@@ -15,7 +15,7 @@ updates:
   # requirements.txt: ranges are only widened when a new major release falls outside them
   - package-ecosystem: pip
     directory: /
-    target-branch: v0.14.1  # maintained by .github/workflows/dependabot-target.yml
+    target-branch: dev
     schedule:
       interval: monthly
     versioning-strategy: increase-if-necessary
