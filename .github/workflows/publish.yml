@@ -45,6 +45,19 @@ jobs:
         fi
         echo "release=${release}" >> "$GITHUB_OUTPUT"
         echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+    - name: Check that CITATION.cff matches the version
+      if: steps.version.outputs.release == 'true'
+      run: |
+        version=$(python3 -c "exec(open('ccc/version.py').read()); print(__version__)")
+        cff_version=$(sed -n -E 's/^version:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' CITATION.cff)
+        cff_date=$(sed -n -E 's/^date-released:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' CITATION.cff)
+        if [ "$cff_version" != "$version" ]; then
+          echo "::error file=CITATION.cff::version in CITATION.cff (${cff_version}) does not match ccc/version.py (${version})"
+          exit 1
+        fi
+        if [ "$cff_date" != "$(date -u +%F)" ]; then
+          echo "::warning file=CITATION.cff::date-released (${cff_date}) is not today"
+        fi
 
   test:
 
