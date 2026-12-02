@@ -157,62 +157,62 @@ def test_constellation_add_nodrop(germaparl, discoursemes):
     assert len(const.df) == 3072
 
 
-# def test_constellation_add2(germaparl, discoursemes):
+def test_constellation_add2(germaparl, discoursemes):
 
-#     corpus = get_corpus(germaparl)
+    corpus = get_corpus(germaparl)
 
-#     # init constellation
-#     topic_query = format_cqp_query(
-#         discoursemes['topic'],
-#         p_query=discoursemes['parameters']['p_query'],
-#         s_query=discoursemes['parameters']['s_query'],
-#         flags=discoursemes['parameters']['flags_query'],
-#         escape=discoursemes['parameters']['escape_query']
-#     )
-#     topic_dump = corpus.query(
-#         topic_query,
-#         context=None,
-#         context_break=discoursemes['parameters']['s_context']
-#     )
-#     const = Constellation(topic_dump)
+    # init constellation
+    topic_query = format_cqp_query(
+        discoursemes['topic'],
+        p_query=discoursemes['parameters']['p_query'],
+        s_query=discoursemes['parameters']['s_query'],
+        flags=discoursemes['parameters']['flags_query'],
+        escape=discoursemes['parameters']['escape_query']
+    )
+    topic_dump = corpus.query(
+        topic_query,
+        context=None,
+        context_break=discoursemes['parameters']['s_context']
+    )
+    const = Constellation(topic_dump)
 
-#     # add discourseme 1
-#     disc1_query = format_cqp_query(
-#         discoursemes['disc1'],
-#         p_query=discoursemes['parameters']['p_query'],
-#         s_query=discoursemes['parameters']['s_query'],
-#         flags=discoursemes['parameters']['flags_query'],
-#         escape=discoursemes['parameters']['escape_query']
-#     )
-#     disc1_dump = corpus.query(
-#         disc1_query,
-#         context=None,
-#         context_break=discoursemes['parameters']['s_context']
-#     )
-#     const.add_discourseme(
-#         disc1_dump,
-#         name='disc1'
-#     )
+    # add discourseme 1
+    disc1_query = format_cqp_query(
+        discoursemes['disc1'],
+        p_query=discoursemes['parameters']['p_query'],
+        s_query=discoursemes['parameters']['s_query'],
+        flags=discoursemes['parameters']['flags_query'],
+        escape=discoursemes['parameters']['escape_query']
+    )
+    disc1_dump = corpus.query(
+        disc1_query,
+        context=None,
+        context_break=discoursemes['parameters']['s_context']
+    )
+    const.add_discourseme(
+        disc1_dump,
+        name='disc1'
+    )
 
-#     # add discourseme 2
-#     disc2_query = format_cqp_query(
-#         discoursemes['disc2'],
-#         p_query=discoursemes['parameters']['p_query'],
-#         s_query=discoursemes['parameters']['s_query'],
-#         flags=discoursemes['parameters']['flags_query'],
-#         escape=discoursemes['parameters']['escape_query']
-#     )
-#     disc2_dump = corpus.query(
-#         disc2_query,
-#         context=None,
-#         context_break=discoursemes['parameters']['s_context']
-#     )
-#     const.add_discourseme(
-#         disc2_dump,
-#         name='disc2'
-#     )
+    # add discourseme 2
+    disc2_query = format_cqp_query(
+        discoursemes['disc2'],
+        p_query=discoursemes['parameters']['p_query'],
+        s_query=discoursemes['parameters']['s_query'],
+        flags=discoursemes['parameters']['flags_query'],
+        escape=discoursemes['parameters']['escape_query']
+    )
+    disc2_dump = corpus.query(
+        disc2_query,
+        context=None,
+        context_break=discoursemes['parameters']['s_context']
+    )
+    const.add_discourseme(
+        disc2_dump,
+        name='disc2'
+    )
 
-#     assert len(const.df) == 13
+    assert len(const.df) == 13
 
 
 ########################
@@ -314,8 +314,7 @@ def test_create_textconstellation(germaparl, discoursemes):
         escape=escape
     )
 
-    # TODO this yields len(const.df) = 1859 results with Python3.8, but why?
-    # assert len(const.df) == 2198
+    assert len(const.df) == 2198
 
 
 ###############
@@ -395,7 +394,7 @@ def test_constellation_conc_htmlify_meta(germaparl, discoursemes):
 
     lines = const.concordance(s_show=['text_id'], htmlify_meta=True)
 
-    # assert len(lines) == 4  error on github: actually 100 lines, but why?
+    assert len(lines) == 4
     assert isinstance(lines[0], dict)
     assert 'word' in lines[0]
     assert isinstance(lines[0]['word'], list)
@@ -463,67 +462,67 @@ def test_constellation_collocates(germaparl):
     assert len(collocates) == 3
 
 
-# def test_constellation_coll(germaparl, discoursemes):
+def test_constellation_coll(germaparl, discoursemes):
 
-#     corpus = get_corpus(germaparl)
+    corpus = get_corpus(germaparl)
 
-#     # init constellation
-#     topic_query = format_cqp_query(
-#         discoursemes['topic'],
-#         p_query=discoursemes['parameters']['p_query'],
-#         s_query=discoursemes['parameters']['s_query'],
-#         flags=discoursemes['parameters']['flags_query'],
-#         escape=discoursemes['parameters']['escape_query']
-#     )
-#     topic_dump = corpus.query(
-#         topic_query,
-#         context=None,
-#         context_break=discoursemes['parameters']['s_context']
-#     )
-#     const = Constellation(topic_dump)
+    # init constellation
+    topic_query = format_cqp_query(
+        discoursemes['topic'],
+        p_query=discoursemes['parameters']['p_query'],
+        s_query=discoursemes['parameters']['s_query'],
+        flags=discoursemes['parameters']['flags_query'],
+        escape=discoursemes['parameters']['escape_query']
+    )
+    topic_dump = corpus.query(
+        topic_query,
+        context=None,
+        context_break=discoursemes['parameters']['s_context']
+    )
+    const = Constellation(topic_dump)
 
-#     # add discourseme 1
-#     disc1_query = format_cqp_query(
-#         discoursemes['disc1'],
-#         p_query=discoursemes['parameters']['p_query'],
-#         s_query=discoursemes['parameters']['s_query'],
-#         flags=discoursemes['parameters']['flags_query'],
-#         escape=discoursemes['parameters']['escape_query']
-#     )
-#     disc1_dump = corpus.query(
-#         disc1_query,
-#         context=None,
-#         context_break=discoursemes['parameters']['s_context']
-#     )
-#     const.add_discourseme(
-#         disc1_dump,
-#         name='disc1'
-#     )
+    # add discourseme 1
+    disc1_query = format_cqp_query(
+        discoursemes['disc1'],
+        p_query=discoursemes['parameters']['p_query'],
+        s_query=discoursemes['parameters']['s_query'],
+        flags=discoursemes['parameters']['flags_query'],
+        escape=discoursemes['parameters']['escape_query']
+    )
+    disc1_dump = corpus.query(
+        disc1_query,
+        context=None,
+        context_break=discoursemes['parameters']['s_context']
+    )
+    const.add_discourseme(
+        disc1_dump,
+        name='disc1'
+    )
 
-#     # add discourseme 2
-#     disc2_query = format_cqp_query(
-#         discoursemes['disc2'],
-#         p_query=discoursemes['parameters']['p_query'],
-#         s_query=discoursemes['parameters']['s_query'],
-#         flags=discoursemes['parameters']['flags_query'],
-#         escape=discoursemes['parameters']['escape_query']
-#     )
-#     disc2_dump = corpus.query(
-#         disc2_query,
-#         context=None,
-#         context_break=discoursemes['parameters']['s_context']
-#     )
-#     const.add_discourseme(
-#         disc2_dump,
-#         name='disc2'
-#     )
+    # add discourseme 2
+    disc2_query = format_cqp_query(
+        discoursemes['disc2'],
+        p_query=discoursemes['parameters']['p_query'],
+        s_query=discoursemes['parameters']['s_query'],
+        flags=discoursemes['parameters']['flags_query'],
+        escape=discoursemes['parameters']['escape_query']
+    )
+    disc2_dump = corpus.query(
+        disc2_query,
+        context=None,
+        context_break=discoursemes['parameters']['s_context']
+    )
+    const.add_discourseme(
+        disc2_dump,
+        name='disc2'
+    )
 
-#     dfs = const.collocates(windows=list(range(1, 21)))
-#     assert len(dfs) == 20
-#     assert len(dfs[1]) == 2
-#     # if approximate, i.e. nodes are not removed:
-#     # assert len(dfs[20]) == 8
-#     assert len(dfs[20]) == 5
+    dfs = const.collocates(windows=list(range(1, 21)))
+    assert len(dfs) == 20
+    assert len(dfs[1]) == 2
+    # if approximate, i.e. nodes are not removed:
+    # assert len(dfs[20]) == 8
+    assert len(dfs[20]) == 5
 
 
 ##########################
@@ -705,9 +704,8 @@ def test_textual_constellation_association_empty(germaparl, discoursemes):
     )
 
     assoc = const.associations()
-    print(assoc)                # TODO why does this yield 6 in Python 3.10 and 2 in Python 3.12?
-    # assert len(assoc) == 6
-    # assert 'candidate' in assoc.columns
+    assert len(assoc) == 6
+    assert 'candidate' in assoc.columns
 
 
 def test_textual_constellation_concordance(germaparl, discoursemes):

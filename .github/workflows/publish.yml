@@ -1,18 +1,74 @@
-name: Create source distribution & publish on PyPI
+name: Release & publish on PyPI
+
+# Runs whenever master changes (i.e. a release PR dev → master was merged).
+# If ccc/version.py holds a final version (no .devN) that has no tag yet:
+#   1. test, build and check the source distribution
+#   2. publish it on PyPI
+#   3. create tag v<version> and a GitHub release whose notes are the merged PR's description
+# Everything happens in this one workflow because releases/tags created with
+# GITHUB_TOKEN do not trigger other workflows.
 
 on:
   workflow_dispatch:
-  release:
-    types: [created]
+  push:
+    branches: [ master ]
+
+concurrency:
+  group: release
 
 jobs:
 
+  check:
+
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      tag: ${{ steps.version.outputs.tag }}
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Determine version and whether to release
+      id: version
+      run: |
+        version=$(python3 -c "exec(open('ccc/version.py').read()); print(__version__)")
+        tag="v${version}"
+        echo "version: ${version}"
+        if [[ "$version" == *dev* ]]; then
+          echo "development version, nothing to release"
+          release=false
+        elif git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null; then
+          echo "tag ${tag} already exists, nothing to release"
+          release=false
+        else
+          echo "releasing ${tag}"
+          release=true
+        fi
+        echo "release=${release}" >> "$GITHUB_OUTPUT"
+        echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+    - name: Check that CITATION.cff matches the version
+      if: steps.version.outputs.release == 'true'
+      run: |
+        version=$(python3 -c "exec(open('ccc/version.py').read()); print(__version__)")
+        cff_version=$(sed -n -E 's/^version:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' CITATION.cff)
+        cff_date=$(sed -n -E 's/^date-released:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' CITATION.cff)
+        if [ "$cff_version" != "$version" ]; then
+          echo "::error file=CITATION.cff::version in CITATION.cff (${cff_version}) does not match ccc/version.py (${version})"
+          exit 1
+        fi
+        if [ "$cff_date" != "$(date -u +%F)" ]; then
+          echo "::warning file=CITATION.cff::date-released (${cff_date}) is not today"
+        fi
+
   test:
+
+    needs: check
+    if: needs.check.outputs.release == 'true'
     uses: ./.github/workflows/build-test.yml
 
   publish:
 
-    needs: test
+    needs: [ check, test ]
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -44,3 +100,29 @@ jobs:
         "$RUNNER_TEMP/venv2/bin/python" -c "from ccc import Corpus"
     - name: Publish
       uses: pypa/gh-action-pypi-publish@release/v1
+
+  release:
+
+    needs: [ check, publish ]
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create tag and release
+      pull-requests: read   # read the merged PR's description
+
+    steps:
+    - name: Create tag and GitHub release from the merged PR
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TAG: ${{ needs.check.outputs.tag }}
+      run: |
+        # PR that brought this commit into master (empty if it was pushed directly)
+        gh api "repos/${GH_REPO}/commits/${GITHUB_SHA}/pulls" \
+          --jq '[.[] | select(.merged_at != null)][0].body // ""' > notes.md
+        if [ -s notes.md ]; then
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+        else
+          echo "no merged PR found, using generated release notes"
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+        fi
